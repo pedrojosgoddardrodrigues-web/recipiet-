@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Recipiet — suas receitas, sem bagunça</title>
+<meta name="description" content="Recipiet: app de receitas em HTML com plugin próprio para KOReader.">
+<meta name="theme-color" content="#e4572e">
+<link rel="icon" href="assets/logo.svg">
+<style>
+:root{--cream:#fff8ec;--paper:#fffdf7;--ink:#293241;--muted:#6b7280;--tomato:#e4572e;--herb:#3a7d44;--line:#eadfc9;--radius:20px}
+*{box-sizing:border-box}body{margin:0;font-family:ui-rounded,system-ui,-apple-system,Segoe UI,sans-serif;background:radial-gradient(circle at 15% 0,#ffe3b3,transparent 35%),var(--cream);color:var(--ink)}
+header{max-width:1080px;margin:auto;padding:28px 20px 10px;display:flex;align-items:center;gap:16px}
+.logo{width:64px;height:64px;border-radius:18px;box-shadow:0 10px 28px #e4572e33}
+h1{margin:0;font-size:clamp(2rem,6vw,3.4rem);letter-spacing:-.04em}h1 span{color:var(--tomato)}
+.tag{margin:2px 0 0;color:var(--muted);font-weight:650}
+main{max-width:1080px;margin:auto;padding:18px 20px 48px}
+.toolbar{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0}
+input,textarea,select{width:100%;padding:13px 15px;border:1.5px solid var(--line);border-radius:14px;background:var(--paper);font:inherit;color:inherit}
+.toolbar input{flex:1 1 260px;width:auto}
+button{border:0;border-radius:999px;padding:12px 18px;font:inherit;font-weight:800;cursor:pointer;background:var(--tomato);color:white;box-shadow:0 8px 20px #e4572e33}
+button.secondary{background:white;color:var(--ink);border:1.5px solid var(--line);box-shadow:none}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px}
+.card{background:var(--paper);border:1.5px solid var(--line);border-radius:var(--radius);padding:20px;box-shadow:0 12px 30px #29324110}
+.card h2{margin:0 0 6px;font-size:1.35rem}.meta{color:var(--herb);font-weight:800;font-size:.9rem}
+.card p{color:var(--muted);line-height:1.5;white-space:pre-line}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.actions button{padding:9px 13px;font-size:.92rem}
+dialog{border:0;border-radius:24px;padding:0;width:min(680px,92vw);background:var(--paper);color:var(--ink)}
+dialog::backdrop{background:#29324188;backdrop-filter:blur(3px)}
+form{padding:24px;display:grid;gap:12px}form h2{margin:0}label{font-weight:800;font-size:.92rem}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media(max-width:560px){.row{grid-template-columns:1fr}}
+.empty{text-align:center;padding:56px 20px;color:var(--muted);background:#ffffff80;border:1.5px dashed var(--line);border-radius:var(--radius)}
+footer{max-width:1080px;margin:auto;padding:0 20px 34px;color:var(--muted);font-size:.94rem}
+.badge{display:inline-block;background:#e8f3e9;color:var(--herb);padding:4px 10px;border-radius:999px;font-weight:850;font-size:.82rem}
+</style>
+</head>
+<body>
+<header>
+  <img class="logo" src="assets/logo.svg" alt="Logo do Recipiet: uma tigela laranja fumegante">
+  <div><h1>Reci<span>piet</span></h1><p class="tag">suas receitas, sem bagunça — no navegador e no KOReader</p></div>
+</header>
+<main>
+  <span class="badge">🍲 app de receitas + plugin KOReader</span>
+  <div class="toolbar">
+    <input id="search" type="search" placeholder="Buscar receita ou ingrediente…" aria-label="Buscar receitas">
+    <button id="new">+ Nova receita</button>
+    <button class="secondary" id="export">Exportar p/ KOReader</button>
+    <button class="secondary" id="importBtn">Importar JSON</button>
+    <input id="importFile" type="file" accept="application/json" hidden>
+  </div>
+  <section id="grid" class="grid" aria-live="polite"></section>
+</main>
+<footer>Recipiet guarda suas receitas só neste navegador (localStorage). Exporte o <code>recipes.json</code> e coloque na pasta do plugin no KOReader para ler na cozinha, sem celular melado.</footer>
+
+<dialog id="editor">
+<form method="dialog" id="form">
+  <h2 id="formTitle">Nova receita</h2>
+  <input type="hidden" id="id">
+  <label>Nome<input id="title" required placeholder="Ex.: Bolo de cenoura"></label>
+  <div class="row">
+    <label>Tempo<input id="time" placeholder="Ex.: 45 min"></label>
+    <label>Rendimento<input id="servings" placeholder="Ex.: 8 pedaços"></label>
+  </div>
+  <label>Ingredientes (um por linha)<textarea id="ingredients" rows="6" placeholder="3 cenouras&#10;2 xícaras de açúcar"></textarea></label>
+  <label>Modo de preparo<textarea id="steps" rows="7" placeholder="Bata tudo no liquidificador…"></textarea></label>
+  <div class="actions">
+    <button type="submit">Salvar receita</button>
+    <button type="button" class="secondary" id="cancel">Cancelar</button>
+  </div>
+</form>
+</dialog>
+
+<script>
+const KEY='recipiet-recipes-v1';
+const sample=[{id:'bolo-cenoura',title:'Bolo de cenoura',time:'45 min',servings:'8 pedaços',ingredients:'3 cenouras\n2 xícaras de açúcar\n3 ovos\n1 xícara de óleo\n2 xícaras de farinha\n1 colher de fermento',steps:'Bata cenoura, ovos, óleo e açúcar.\nMisture com a farinha e o fermento.\nAsse a 180 °C por cerca de 35 minutos.'}];
+let recipes;
+try{recipes=JSON.parse(localStorage.getItem(KEY))||sample}catch{recipes=sample}
+const grid=document.querySelector('#grid'),dialog=document.querySelector('#editor');
+const save=()=>localStorage.setItem(KEY,JSON.stringify(recipes));
+const esc=s=>String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function render(){
+  const q=document.querySelector('#search').value.toLowerCase();
+  const list=recipes.filter(r=>(r.title+' '+r.ingredients).toLowerCase().includes(q));
+  grid.innerHTML=list.length?list.map(r=>`<article class="card"><h2>${esc(r.title)}</h2><div class="meta">⏱ ${esc(r.time||'sem tempo')} · 🍽 ${esc(r.servings||'—')}</div><p><strong>Ingredientes</strong>\n${esc(r.ingredients)}</p><p><strong>Preparo</strong>\n${esc(r.steps)}</p><div class="actions"><button data-edit="${esc(r.id)}">Editar</button><button class="secondary" data-del="${esc(r.id)}">Apagar</button></div></article>`).join('')
+  :'<div class="empty"><h2>Nenhuma receita por aqui ainda 🍲</h2><p>Crie a primeira ou importe um JSON do Recipiet.</p></div>';
+}
+function openEditor(r={}){
+  document.querySelector('#formTitle').textContent=r.id?'Editar receita':'Nova receita';
+  for(const f of ['id','title','time','servings','ingredients','steps'])document.querySelector('#'+f).value=r[f]||'';
+  dialog.showModal();
+}
+document.querySelector('#new').onclick=()=>openEditor();
+document.querySelector('#cancel').onclick=()=>dialog.close();
+document.querySelector('#search').oninput=render;
+grid.onclick=e=>{
+  const edit=e.target.dataset.edit,del=e.target.dataset.del;
+  if(edit)openEditor(recipes.find(r=>r.id===edit));
+  if(del&&confirm('Apagar esta receita?')){recipes=recipes.filter(r=>r.id!==del);save();render()}
+};
+document.querySelector('#form').onsubmit=e=>{
+  e.preventDefault();
+  const r={};for(const f of ['id','title','time','servings','ingredients','steps'])r[f]=document.querySelector('#'+f).value.trim();
+  if(!r.id)r.id=Date.now().toString(36);
+  const i=recipes.findIndex(x=>x.id===r.id);i>=0?recipes[i]=r:recipes.unshift(r);
+  save();render();dialog.close();
+};
+document.querySelector('#export').onclick=()=>{
+  const blob=new Blob([JSON.stringify({app:'Recipiet',version:1,recipes},null,2)],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='recipes.json';a.click();URL.revokeObjectURL(a.href);
+};
+const importFile=document.querySelector('#importFile');
+document.querySelector('#importBtn').onclick=()=>importFile.click();
+importFile.onchange=async()=>{
+  try{const data=JSON.parse(await importFile.files[0].text());const list=Array.isArray(data)?data:data.recipes;
+  if(!Array.isArray(list))throw 0;recipes=list;save();render();alert('Receitas importadas! 🍲')}
+  catch{alert('Esse arquivo não parece um JSON do Recipiet.')}
+};
+save();render();
+</script>
+</body>
+</html>
