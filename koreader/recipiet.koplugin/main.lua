@@ -49,7 +49,7 @@ local function recipe_text(recipe)
     table.insert(lines, _("MODO DE PREPARO"))
     table.insert(lines, recipe.steps or "")
     table.insert(lines, "")
-    table.insert(lines, "-- Recipiet 🍲")
+    table.insert(lines, "-- Recipiet")
     return table.concat(lines, "\n")
 end
 
@@ -77,7 +77,7 @@ function Recipiet:show_recipes()
     end
 
     UIManager:show(Menu:new{
-        title = "Recipiet 🍲",
+        title = "Recipiet",
         item_table = items,
     })
 end
