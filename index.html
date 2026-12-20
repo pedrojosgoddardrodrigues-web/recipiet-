@@ -54,6 +54,7 @@ code{background:#f5f5f5;padding:1px 6px;border-radius:6px}
     <button id="new">+ Nova receita</button>
     <button class="secondary" id="export">Exportar p/ KOReader</button>
     <button class="secondary" id="importBtn">Importar JSON</button>
+    <button class="secondary" id="downloadPlugin">Baixar plugin KOReader</button>
     <input id="importFile" type="file" accept="application/json" hidden>
   </div>
   <section id="grid" class="grid" aria-live="polite"></section>
@@ -110,7 +111,33 @@ document.querySelector('#form').onsubmit=e=>{
   const r={};for(const f of ['id','title','time','servings','ingredients','steps'])r[f]=document.querySelector('#'+f).value.trim();
   if(!r.id)r.id=Date.now().toString(36);
   const i=recipes.findIndex(x=>x.id===r.id);i>=0?recipes[i]=r:recipes.unshift(r);
-  save();render();dialog.close();
+  
+const crcTable=Array.from({length:256},(_,n)=>{let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;return c>>>0});
+const crc32=b=>{let c=0xFFFFFFFF;for(const x of b)c=crcTable[(c^x)&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0};
+function zipStore(files){
+  const enc=new TextEncoder(),chunks=[],central=[];let offset=0;
+  const u16=n=>[n&255,n>>8&255],u32=n=>[n&255,n>>8&255,n>>16&255,n>>24&255];
+  for(const f of files){
+    const name=enc.encode(f.name),data=f.data,crc=crc32(data);
+    const local=new Uint8Array([80,75,3,4,20,0,0,8,0,0,0,0,0,0,...u32(crc),...u32(data.length),...u32(data.length),...u16(name.length),0,0]);
+    chunks.push(local,name,data);
+    central.push(new Uint8Array([80,75,1,2,20,0,20,0,0,8,0,0,0,0,0,0,...u32(crc),...u32(data.length),...u32(data.length),...u16(name.length),0,0,0,0,0,0,0,0,0,0,0,0,...u32(offset)]),name);
+    offset+=local.length+name.length+data.length;
+  }
+  const centralSize=central.reduce((a,c)=>a+c.length,0);
+  const end=new Uint8Array([80,75,5,6,0,0,0,0,...u16(files.length),...u16(files.length),...u32(centralSize),...u32(offset),0,0]);
+  return new Blob([...chunks,...central,end],{type:'application/zip'});
+}
+document.querySelector('#downloadPlugin').onclick=async e=>{
+  const btn=e.currentTarget;btn.disabled=true;btn.textContent='Preparando…';
+  try{
+    const names=['main.lua','_meta.lua','recipes.json'];
+    const files=await Promise.all(names.map(async n=>({name:'recipiet.koplugin/'+n,data:new Uint8Array(await (await fetch('koreader/recipiet.koplugin/'+n)).arrayBuffer())})));
+    const a=document.createElement('a');a.href=URL.createObjectURL(zipStore(files));a.download='recipiet-koplugin.zip';a.click();URL.revokeObjectURL(a.href);
+  }catch{alert('Não consegui montar o plugin agora. Tenta de novo em instantes.')}
+  btn.disabled=false;btn.textContent='Baixar plugin KOReader';
+};
+save();render();dialog.close();
 };
 document.querySelector('#export').onclick=()=>{
   const blob=new Blob([JSON.stringify({app:'Recipiet',version:1,recipes},null,2)],{type:'application/json'});
@@ -120,8 +147,60 @@ const importFile=document.querySelector('#importFile');
 document.querySelector('#importBtn').onclick=()=>importFile.click();
 importFile.onchange=async()=>{
   try{const data=JSON.parse(await importFile.files[0].text());const list=Array.isArray(data)?data:data.recipes;
-  if(!Array.isArray(list))throw 0;recipes=list;save();render();alert('Receitas importadas! 🍲')}
+  if(!Array.isArray(list))throw 0;recipes=list;
+const crcTable=Array.from({length:256},(_,n)=>{let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;return c>>>0});
+const crc32=b=>{let c=0xFFFFFFFF;for(const x of b)c=crcTable[(c^x)&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0};
+function zipStore(files){
+  const enc=new TextEncoder(),chunks=[],central=[];let offset=0;
+  const u16=n=>[n&255,n>>8&255],u32=n=>[n&255,n>>8&255,n>>16&255,n>>24&255];
+  for(const f of files){
+    const name=enc.encode(f.name),data=f.data,crc=crc32(data);
+    const local=new Uint8Array([80,75,3,4,20,0,0,8,0,0,0,0,0,0,...u32(crc),...u32(data.length),...u32(data.length),...u16(name.length),0,0]);
+    chunks.push(local,name,data);
+    central.push(new Uint8Array([80,75,1,2,20,0,20,0,0,8,0,0,0,0,0,0,...u32(crc),...u32(data.length),...u32(data.length),...u16(name.length),0,0,0,0,0,0,0,0,0,0,0,0,...u32(offset)]),name);
+    offset+=local.length+name.length+data.length;
+  }
+  const centralSize=central.reduce((a,c)=>a+c.length,0);
+  const end=new Uint8Array([80,75,5,6,0,0,0,0,...u16(files.length),...u16(files.length),...u32(centralSize),...u32(offset),0,0]);
+  return new Blob([...chunks,...central,end],{type:'application/zip'});
+}
+document.querySelector('#downloadPlugin').onclick=async e=>{
+  const btn=e.currentTarget;btn.disabled=true;btn.textContent='Preparando…';
+  try{
+    const names=['main.lua','_meta.lua','recipes.json'];
+    const files=await Promise.all(names.map(async n=>({name:'recipiet.koplugin/'+n,data:new Uint8Array(await (await fetch('koreader/recipiet.koplugin/'+n)).arrayBuffer())})));
+    const a=document.createElement('a');a.href=URL.createObjectURL(zipStore(files));a.download='recipiet-koplugin.zip';a.click();URL.revokeObjectURL(a.href);
+  }catch{alert('Não consegui montar o plugin agora. Tenta de novo em instantes.')}
+  btn.disabled=false;btn.textContent='Baixar plugin KOReader';
+};
+save();render();alert('Receitas importadas! 🍲')}
   catch{alert('Esse arquivo não parece um JSON do Recipiet.')}
+};
+
+const crcTable=Array.from({length:256},(_,n)=>{let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;return c>>>0});
+const crc32=b=>{let c=0xFFFFFFFF;for(const x of b)c=crcTable[(c^x)&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0};
+function zipStore(files){
+  const enc=new TextEncoder(),chunks=[],central=[];let offset=0;
+  const u16=n=>[n&255,n>>8&255],u32=n=>[n&255,n>>8&255,n>>16&255,n>>24&255];
+  for(const f of files){
+    const name=enc.encode(f.name),data=f.data,crc=crc32(data);
+    const local=new Uint8Array([80,75,3,4,20,0,0,8,0,0,0,0,0,0,...u32(crc),...u32(data.length),...u32(data.length),...u16(name.length),0,0]);
+    chunks.push(local,name,data);
+    central.push(new Uint8Array([80,75,1,2,20,0,20,0,0,8,0,0,0,0,0,0,...u32(crc),...u32(data.length),...u32(data.length),...u16(name.length),0,0,0,0,0,0,0,0,0,0,0,0,...u32(offset)]),name);
+    offset+=local.length+name.length+data.length;
+  }
+  const centralSize=central.reduce((a,c)=>a+c.length,0);
+  const end=new Uint8Array([80,75,5,6,0,0,0,0,...u16(files.length),...u16(files.length),...u32(centralSize),...u32(offset),0,0]);
+  return new Blob([...chunks,...central,end],{type:'application/zip'});
+}
+document.querySelector('#downloadPlugin').onclick=async e=>{
+  const btn=e.currentTarget;btn.disabled=true;btn.textContent='Preparando…';
+  try{
+    const names=['main.lua','_meta.lua','recipes.json'];
+    const files=await Promise.all(names.map(async n=>({name:'recipiet.koplugin/'+n,data:new Uint8Array(await (await fetch('koreader/recipiet.koplugin/'+n)).arrayBuffer())})));
+    const a=document.createElement('a');a.href=URL.createObjectURL(zipStore(files));a.download='recipiet-koplugin.zip';a.click();URL.revokeObjectURL(a.href);
+  }catch{alert('Não consegui montar o plugin agora. Tenta de novo em instantes.')}
+  btn.disabled=false;btn.textContent='Baixar plugin KOReader';
 };
 save();render();
 </script>
